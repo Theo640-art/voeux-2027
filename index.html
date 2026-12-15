@@ -21,8 +21,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-
 /* En-tête */
 .head{margin-bottom:36px;animation:rise .7s cubic-bezier(.2,.7,.2,1) both}
 .org{display:flex;align-items:center;gap:10px;color:var(--blue-d);font-weight:600;font-size:15px}
-.org i{width:22px;height:22px;border-radius:6px;background:linear-gradient(90deg,#bcd0ea 33%,#fff 33% 66%,#f2c5c5 66%);border:1px solid var(--line);cursor:pointer;user-select:none;transition:transform .15s}
-.org i:active{transform:scale(.88)}
+.org i{width:22px;height:22px;border-radius:6px;background:linear-gradient(90deg,#bcd0ea 33%,#fff 33% 66%,#f2c5c5 66%);border:1px solid var(--line)}
 h1{font:700 clamp(34px,6vw,50px)/1.08 "Playfair Display",serif;margin:18px 0 6px;letter-spacing:-.01em}
 .bureau{color:var(--muted);font-weight:500}
 .intro{margin:22px 0 0;max-width:60ch;color:#46506a}
@@ -84,12 +83,21 @@ canvas#cv.busy{opacity:.55}
 .msg{margin:10px 0 0;font-size:13px;color:#a24a4a;min-height:1em}
 .foot{margin-top:28px;text-align:center;font-size:13px;color:var(--muted)}
 
-/* Flocons constants + calque Père Noël */
+/* Flocons constants + calque Père Noël secret */
 #snow,#xmas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #snow{z-index:40}
 #xmas{z-index:60;display:none}
 #stopXmas{position:fixed;bottom:16px;right:16px;z-index:70;display:none;background:#fff;border:1px solid var(--line);color:var(--ink);font:500 13px Inter,sans-serif;padding:8px 14px;border-radius:99px;box-shadow:0 6px 18px rgba(38,50,74,.15);cursor:pointer}
 #stopXmas:hover{background:var(--bg)}
+
+/* Mini-jeu Flappy Père Noël (caché) */
+#flappyOverlay{position:fixed;inset:0;background:rgba(20,28,45,.68);backdrop-filter:blur(4px);display:none;place-items:center;z-index:90;padding:16px}
+.flappy-card{background:#fff;border-radius:16px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.35);max-width:440px;width:100%;text-align:center;border:1px solid var(--line)}
+.flappy-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-weight:600;font-size:15px;color:var(--ink)}
+.flappy-close{all:unset;cursor:pointer;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted);background:var(--bg)}
+.flappy-close:hover{background:var(--line);color:var(--ink)}
+#flappyCv{display:block;width:100%;height:auto;border-radius:10px;background:#1a2b4c;cursor:pointer;touch-action:manipulation}
+.flappy-hint{margin:10px 0 0;font-size:13px;color:var(--muted)}
 
 /* Connexion par mot de passe unique */
 #login{position:fixed;inset:0;background:var(--bg);display:none;place-items:center;padding:20px;z-index:10}
@@ -111,6 +119,18 @@ body.locked #login{display:grid} body.locked .wrap{display:none}
 <canvas id="snow"></canvas>
 <canvas id="xmas"></canvas>
 <button id="stopXmas" type="button">Arrêter Noël ✕</button>
+
+<!-- Modale secrète Flappy Père Noël -->
+<div id="flappyOverlay" role="dialog" aria-modal="true" aria-label="Mini-jeu secret">
+  <div class="flappy-card">
+    <div class="flappy-head">
+      <span>🎅 Défi du Traîneau · 2 vies</span>
+      <button class="flappy-close" id="closeFlappy" type="button" aria-label="Fermer">✕</button>
+    </div>
+    <canvas id="flappyCv" width="400" height="520"></canvas>
+    <p class="flappy-hint">Cliquez ou appuyez sur <b>Espace</b> pour sauter entre les sapins.</p>
+  </div>
+</div>
 
 <div id="login">
   <form class="box" id="loginForm">
@@ -227,9 +247,7 @@ const firebaseConfig = {
 const DEFAULT_DARK = "#26324a";
 const CARD_BG_COLOR = "#efeae1";
 
-/* Dimensions HD calibrées :
-   - square : ratio 1:1 (15x15 cm) -> image 1400x1400 + zone texte 1400x1400
-   - banner (format rectangulaire) : ratio 21:9 (9x21 cm) -> image 2100x900 + zone texte 2100x750 */
+/* Dimensions HD calibrées */
 const FORMATS = {
   square: {
     W: 2800, H: 1400,
@@ -532,26 +550,28 @@ $('#gen').addEventListener('click', async () => {
   loop();
 })();
 
-/* ---------- Easter egg (5 clics sur le drapeau) : Traîneau + Cadeaux/Boules + Mélodie Mariah Carey ---------- */
+/* ---------- Easter egg secret (5 clics sur le drapeau) : Traîneau + Capture du Père Noël qui pleure + Flappy Sapins ---------- */
 (() => {
   const xCv = $('#xmas'), ctx = xCv.getContext('2d'), stopBtn = $('#stopXmas');
-  let clicks = 0, clickTimer, active = false, raf, audioCtx, musicTimer, items = [], sled = null;
+  let clicks = 0, clickTimer, active = false, raf, audioCtx, musicTimer;
+  let items = [], sled = null, dragging = false, dragX = 0, dragY = 0, tears = [], tick = 0;
 
   function resize(){ xCv.width = innerWidth; xCv.height = innerHeight; }
   addEventListener('resize', resize);
 
-  // Mélodie "All I Want for Christmas Is You" (carillon Web Audio en boucle)
+  // Zone de dépôt "Case jeu" visible uniquement quand on attrape le Père Noël
+  function getDropZone(){
+    return { x: 24, y: Math.max(120, xCv.height - 135), w: 170, h: 105 };
+  }
+
   function startMusic(){
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     audioCtx = new AC();
-    // Notes (fréquences Hz) & durées en doubles-croches : intro + thème principal
     const seq = [
-      // Intro cloches scintillantes
       [392.0,2],[493.9,2],[587.3,2],[739.9,2],[784.0,3],[739.9,1],[659.3,2],[587.3,2],
       [659.3,2],[587.3,2],[493.9,4],[392.0,2],[493.9,2],[587.3,2],[659.3,2],
       [587.3,3],[493.9,1],[440.0,4],[0,2],
-      // Refrain "I don't want a lot for Christmas..."
       [392.0,1.5],[493.9,1.5],[587.3,1.5],[659.3,1.5],[739.9,2],[784.0,2],[739.9,2],[659.3,2],
       [587.3,3],[493.9,1.5],[493.9,1.5],[440.0,2],[392.0,3],[0,1.5],
       [392.0,1.5],[493.9,1.5],[587.3,1.5],[659.3,1.5],[739.9,2],[784.0,2],[880.0,2],[784.0,2],
@@ -564,15 +584,12 @@ $('#gen').addEventListener('click', async () => {
       step++;
       if (freq > 0){
         const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const osc2 = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc2.type = 'sine';
+        const osc = audioCtx.createOscillator(), osc2 = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = 'triangle'; osc2.type = 'sine';
         osc.frequency.setValueAtTime(freq, now);
-        osc2.frequency.setValueAtTime(freq * 2, now); // harmonique clochette
+        osc2.frequency.setValueAtTime(freq * 2, now);
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(0.08, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.075, now + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.0008, now + dur * 0.16);
         osc.connect(gain); osc2.connect(gain); gain.connect(audioCtx.destination);
         osc.start(now); osc2.start(now);
@@ -591,12 +608,65 @@ $('#gen').addEventListener('click', async () => {
   function spawnSled(){
     sled = {
       x: -320,
-      y: Math.max(90, xCv.height * 0.18),
-      vx: Math.max(4.5, xCv.width / 220),
+      y: Math.max(95, xCv.height * 0.18),
+      vx: Math.max(4.2, xCv.width / 230),
       t: 0,
       dropTimer: 0
     };
   }
+
+  function getSantaPos(){
+    if (!sled) return { x: -999, y: -999 };
+    if (dragging) return { x: dragX, y: dragY };
+    const bob = Math.sin(sled.t * 0.08) * 14;
+    return { x: sled.x + 14, y: sled.y + bob - 18 };
+  }
+
+  function isOverSanta(mx, my){
+    const p = getSantaPos();
+    return Math.hypot(mx - p.x, my - p.y) < 36;
+  }
+
+  // Interaction souris uniquement sur la zone exacte du Père Noël (n'entrave jamais le reste du site)
+  addEventListener('mousemove', e => {
+    if (!active) return;
+    if (dragging){
+      dragX = e.clientX;
+      dragY = e.clientY;
+    } else if (isOverSanta(e.clientX, e.clientY)){
+      xCv.style.pointerEvents = 'auto';
+      xCv.style.cursor = 'grab';
+    } else {
+      xCv.style.pointerEvents = 'none';
+      xCv.style.cursor = 'default';
+    }
+  });
+
+  xCv.addEventListener('mousedown', e => {
+    if (!active) return;
+    if (isOverSanta(e.clientX, e.clientY)){
+      dragging = true;
+      dragX = e.clientX;
+      dragY = e.clientY;
+      tears = [];
+      xCv.style.pointerEvents = 'auto';
+      xCv.style.cursor = 'grabbing';
+      e.preventDefault();
+    }
+  });
+
+  addEventListener('mouseup', e => {
+    if (!dragging) return;
+    dragging = false;
+    xCv.style.pointerEvents = 'none';
+    xCv.style.cursor = 'default';
+    tears = [];
+
+    const dz = getDropZone();
+    if (e.clientX >= dz.x && e.clientX <= dz.x + dz.w && e.clientY >= dz.y && e.clientY <= dz.y + dz.h){
+      openFlappyGame();
+    }
+  });
 
   function dropGift(x, y){
     const colors = ['#c93b3b', '#3d5a86', '#d4a23a', '#3c7a57', '#8c4b7e'];
@@ -616,61 +686,114 @@ $('#gen').addEventListener('click', async () => {
     if (items.length > 55) items.shift();
   }
 
+  function drawSantaCharacter(x, y, crying){
+    ctx.save();
+    ctx.translate(x, y);
+    if (crying) ctx.rotate(Math.sin(tick * 0.45) * 0.16); // il se débat
+
+    // Corps rouge
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath(); ctx.arc(0, 8, 15, 0, Math.PI * 2); ctx.fill();
+    // Ceinture noire + boucle dorée
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(-13, 6, 26, 5);
+    ctx.fillStyle = '#facc15'; ctx.fillRect(-4, 5, 8, 7);
+
+    // Visage
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath(); ctx.arc(0, -8, 8.5, 0, Math.PI * 2); ctx.fill();
+
+    // Barbe
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(0, -5, 7.5, 0.05 * Math.PI, 0.95 * Math.PI); ctx.fill();
+
+    // Bonnet rouge + pompon
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath(); ctx.moveTo(-8, -13); ctx.lineTo(8, -13); ctx.lineTo(-9, -25); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(-9, -15, 18, 4);
+    ctx.beginPath(); ctx.arc(-10, -25, 3.5, 0, Math.PI * 2); ctx.fill();
+
+    if (crying){
+      // Sourcils tristes + bouche qui pleure
+      ctx.strokeStyle = '#7f1d1d'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-5, -11); ctx.lineTo(-1, -9); ctx.moveTo(5, -11); ctx.lineTo(1, -9); ctx.stroke();
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath(); ctx.ellipse(0, -3.5, 3.2, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Génération de grosses larmes des deux yeux
+      if (tick % 3 === 0){
+        tears.push({ x: x - 4, y: y - 8, vx: -1.8 - Math.random() * 1.4, vy: -1.2, a: 1 });
+        tears.push({ x: x + 4, y: y - 8, vx: 1.8 + Math.random() * 1.4, vy: -1.2, a: 1 });
+      }
+    }
+    ctx.restore();
+  }
+
   function drawSled(s){
     ctx.save();
     ctx.translate(s.x, s.y + Math.sin(s.t * 0.08) * 14);
 
     // Rênes dorées
-    ctx.strokeStyle = '#d4a23a';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(75, 10);
-    ctx.quadraticCurveTo(135, 22, 195, 5);
-    ctx.stroke();
+    ctx.strokeStyle = '#d4a23a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(75, 10); ctx.quadraticCurveTo(135, 22, 195, 5); ctx.stroke();
 
-    // 2 Rennes stylisés devant
+    // 2 Rennes
     [155, 215].forEach((rx, idx) => {
       ctx.save();
       ctx.translate(rx, Math.sin(s.t * 0.12 + idx) * 6);
-      // Corps & tête
       ctx.fillStyle = '#8b5a2b';
       ctx.beginPath(); ctx.ellipse(0, 6, 18, 10, 0, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(16, -5, 8, 0, Math.PI * 2); ctx.fill();
-      // Bois
       ctx.strokeStyle = '#5c3a18'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(15, -12); ctx.lineTo(13, -23); ctx.moveTo(14, -18); ctx.lineTo(20, -21); ctx.stroke();
-      // Nez rouge sur le renne de tête
       if (idx === 1){ ctx.fillStyle = '#e02424'; ctx.beginPath(); ctx.arc(24, -5, 3.2, 0, Math.PI * 2); ctx.fill(); }
       ctx.restore();
     });
 
-    // Patins dorés du traîneau
-    ctx.strokeStyle = '#d4a23a';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(-45, 28); ctx.lineTo(65, 28); ctx.quadraticCurveTo(85, 28, 82, 14);
-    ctx.stroke();
+    // Patins dorés
+    ctx.strokeStyle = '#d4a23a'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(-45, 28); ctx.lineTo(65, 28); ctx.quadraticCurveTo(85, 28, 82, 14); ctx.stroke();
 
-    // Corps du traîneau rouge
+    // Corps du traîneau
     ctx.fillStyle = '#b91c1c';
     ctx.beginPath();
     ctx.moveTo(-40, 22); ctx.lineTo(60, 22); ctx.lineTo(72, -4);
     ctx.quadraticCurveTo(40, 6, 15, -6); ctx.lineTo(-35, -14);
     ctx.closePath(); ctx.fill();
 
-    // Père Noël + hotte
-    ctx.fillStyle = '#7c2d12'; // hotte
+    // Hotte à cadeaux
+    ctx.fillStyle = '#7c2d12';
     ctx.beginPath(); ctx.arc(-18, -12, 16, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#dc2626'; // manteau
-    ctx.beginPath(); ctx.arc(12, -10, 14, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fde68a'; // visage
-    ctx.beginPath(); ctx.arc(14, -24, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffffff'; // barbe + pompon
-    ctx.beginPath(); ctx.arc(16, -21, 6, 0, Math.PI); ctx.fill();
-    ctx.fillStyle = '#dc2626'; // bonnet
-    ctx.beginPath(); ctx.moveTo(7, -28); ctx.lineTo(21, -28); ctx.lineTo(6, -39); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(5, -39, 3, 0, Math.PI * 2); ctx.fill();
 
+    ctx.restore();
+
+    // Dessiner le Père Noël (dans le traîneau ou attrapé par la souris)
+    const sp = getSantaPos();
+    drawSantaCharacter(sp.x, sp.y, dragging);
+  }
+
+  function drawDropZone(){
+    if (!dragging) return;
+    const dz = getDropZone();
+    const hovered = dragX >= dz.x && dragX <= dz.x + dz.w && dragY >= dz.y && dragY <= dz.y + dz.h;
+    ctx.save();
+    ctx.fillStyle = hovered ? 'rgba(61, 90, 134, 0.92)' : 'rgba(38, 50, 74, 0.82)';
+    ctx.strokeStyle = hovered ? '#facc15' : '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.roundRect(dz.x, dz.y, dz.w, dz.h, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 14px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🎄 CASE JEU 🎄', dz.x + dz.w / 2, dz.y + 44);
+    ctx.font = '400 12px Inter, sans-serif';
+    ctx.fillStyle = '#dce8f6';
+    ctx.fillText('Lâchez le Père Noël ici', dz.x + dz.w / 2, dz.y + 68);
     ctx.restore();
   }
 
@@ -686,7 +809,6 @@ $('#gen').addEventListener('click', async () => {
       ctx.fillRect(-sz*0.12, -sz/2, sz*0.24, sz);
       ctx.fillRect(-sz/2, -sz*0.12, sz, sz*0.24);
     } else {
-      // Boule de Noël brillante
       ctx.fillStyle = '#d4a23a';
       ctx.fillRect(-3, -sz*0.62, 6, 5);
       ctx.fillStyle = it.color;
@@ -699,31 +821,49 @@ $('#gen').addEventListener('click', async () => {
 
   function loop(){
     if (!active) return;
+    tick++;
     ctx.clearRect(0, 0, xCv.width, xCv.height);
+
+    // Case jeu si drag en cours
+    drawDropZone();
 
     // Traîneau
     if (sled){
       sled.t++;
       sled.x += sled.vx;
       sled.dropTimer++;
-      if (sled.x > 40 && sled.x < xCv.width - 40 && sled.dropTimer % 14 === 0){
+      if (!dragging && sled.x > 40 && sled.x < xCv.width - 40 && sled.dropTimer % 15 === 0){
         dropGift(sled.x - 15, sled.y + 10);
       }
       drawSled(sled);
       if (sled.x > xCv.width + 320) spawnSled();
     }
 
-    // Cadeaux & boules qui tombent et se posent en bas
+    // Larmes du Père Noël
+    for (let i = tears.length - 1; i >= 0; i--){
+      const tr = tears[i];
+      tr.vy += 0.25;
+      tr.x += tr.vx;
+      tr.y += tr.vy;
+      tr.a -= 0.025;
+      if (tr.a <= 0){ tears.splice(i, 1); continue; }
+      ctx.fillStyle = `rgba(96, 165, 250, ${tr.a})`;
+      ctx.beginPath();
+      ctx.arc(tr.x, tr.y, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Cadeaux & boules
     const floor = xCv.height - 18;
     for (const it of items){
       if (!it.settled){
-        it.vy += 0.22; // gravité
+        it.vy += 0.22;
         it.x += it.vx;
         it.y += it.vy;
         it.rot += it.vrot;
         if (it.y >= floor){
           it.y = floor;
-          it.vy *= -0.35; // petit rebond
+          it.vy *= -0.35;
           it.vx *= 0.6;
           it.vrot *= 0.5;
           if (Math.abs(it.vy) < 0.8){ it.settled = true; it.rot = 0; }
@@ -740,6 +880,8 @@ $('#gen').addEventListener('click', async () => {
     if (active){
       resize();
       items = [];
+      tears = [];
+      dragging = false;
       spawnSled();
       xCv.style.display = 'block';
       stopBtn.style.display = 'block';
@@ -748,6 +890,8 @@ $('#gen').addEventListener('click', async () => {
     } else {
       cancelAnimationFrame(raf);
       stopMusic();
+      dragging = false;
+      xCv.style.pointerEvents = 'none';
       xCv.style.display = 'none';
       stopBtn.style.display = 'none';
       items = [];
@@ -765,6 +909,229 @@ $('#gen').addEventListener('click', async () => {
       toggleXmas();
     }
   });
+
+  /* ---------- Mini-jeu Flappy Père Noël entre les sapins (2 vies) ---------- */
+  const overlay = $('#flappyOverlay'), fCv = $('#flappyCv'), fCtx = fCv.getContext('2d');
+  let gameOpen = false, gameRaf, state = 'ready';
+  let santaY = 230, santaVy = 0, lives = 2, score = 0, bestScore = 0, invuln = 0, trees = [], fTick = 0;
+
+  function resetFlappy(){
+    santaY = 230;
+    santaVy = 0;
+    lives = 2;
+    score = 0;
+    invuln = 0;
+    trees = [];
+    fTick = 0;
+    state = 'ready';
+  }
+
+  function openFlappyGame(){
+    resetFlappy();
+    gameOpen = true;
+    overlay.style.display = 'grid';
+    flappyLoop();
+  }
+
+  function closeFlappyGame(){
+    gameOpen = false;
+    cancelAnimationFrame(gameRaf);
+    overlay.style.display = 'none';
+  }
+
+  $('#closeFlappy').addEventListener('click', closeFlappyGame);
+
+  function flap(){
+    if (!gameOpen) return;
+    if (state === 'ready'){
+      state = 'play';
+      santaVy = -6.8;
+    } else if (state === 'play'){
+      santaVy = -6.8;
+    } else if (state === 'over'){
+      resetFlappy();
+      state = 'play';
+      santaVy = -6.8;
+    }
+  }
+
+  fCv.addEventListener('mousedown', e => { e.preventDefault(); flap(); });
+  fCv.addEventListener('touchstart', e => { e.preventDefault(); flap(); }, { passive: false });
+  addEventListener('keydown', e => {
+    if (gameOpen && e.code === 'Space'){ e.preventDefault(); flap(); }
+    if (gameOpen && e.code === 'Escape'){ closeFlappyGame(); }
+  });
+
+  function drawPineTree(x, y, w, h, upsideDown){
+    fCtx.save();
+    fCtx.translate(x + w / 2, upsideDown ? y + h : y);
+    if (upsideDown) fCtx.scale(1, -1);
+
+    // Tronc
+    fCtx.fillStyle = '#5c3a18';
+    fCtx.fillRect(-8, h - 22, 16, 22);
+
+    // Feuillage en étages de sapin
+    const tiers = Math.max(3, Math.floor((h - 18) / 34));
+    const stepH = (h - 20) / tiers;
+    for (let i = 0; i < tiers; i++){
+      const topY = i * stepH * 0.85;
+      const botY = topY + stepH * 1.25;
+      const halfW = 16 + (i + 1) * ((w / 2 - 14) / tiers);
+      fCtx.fillStyle = i % 2 === 0 ? '#1e5631' : '#26693d';
+      fCtx.beginPath();
+      fCtx.moveTo(0, topY);
+      fCtx.lineTo(-halfW, botY);
+      fCtx.lineTo(halfW, botY);
+      fCtx.closePath();
+      fCtx.fill();
+
+      // Neige sur les pointes
+      fCtx.strokeStyle = '#ffffff';
+      fCtx.lineWidth = 2.5;
+      fCtx.beginPath();
+      fCtx.moveTo(-halfW * 0.45, topY + (botY - topY) * 0.45);
+      fCtx.lineTo(0, topY + 2);
+      fCtx.lineTo(halfW * 0.45, topY + (botY - topY) * 0.45);
+      fCtx.stroke();
+    }
+    fCtx.restore();
+  }
+
+  function drawFlappySanta(x, y, vy){
+    if (invuln > 0 && Math.floor(invuln / 4) % 2 === 0) return; // clignote après choc
+    fCtx.save();
+    fCtx.translate(x, y);
+    fCtx.rotate(Math.max(-0.4, Math.min(0.5, vy * 0.055)));
+
+    // Mini traîneau + Père Noël
+    fCtx.strokeStyle = '#facc15'; fCtx.lineWidth = 2.5;
+    fCtx.beginPath(); fCtx.moveTo(-22, 14); fCtx.lineTo(20, 14); fCtx.quadraticCurveTo(28, 14, 26, 6); fCtx.stroke();
+    fCtx.fillStyle = '#dc2626';
+    fCtx.beginPath(); fCtx.roundRect(-20, 2, 42, 10, 4); fCtx.fill();
+    // Père Noël
+    fCtx.fillStyle = '#dc2626'; fCtx.beginPath(); fCtx.arc(-2, -3, 9, 0, Math.PI * 2); fCtx.fill();
+    fCtx.fillStyle = '#fde68a'; fCtx.beginPath(); fCtx.arc(1, -13, 6, 0, Math.PI * 2); fCtx.fill();
+    fCtx.fillStyle = '#fff'; fCtx.beginPath(); fCtx.arc(2, -11, 5, 0, Math.PI); fCtx.fill();
+    fCtx.fillStyle = '#dc2626'; fCtx.beginPath(); fCtx.moveTo(-5, -17); fCtx.lineTo(7, -17); fCtx.lineTo(-6, -26); fCtx.fill();
+    fCtx.fillStyle = '#fff'; fCtx.beginPath(); fCtx.arc(-6, -26, 2.5, 0, Math.PI * 2); fCtx.fill();
+    fCtx.restore();
+  }
+
+  function hitSanta(){
+    if (invuln > 0) return;
+    lives--;
+    if (lives <= 0){
+      lives = 0;
+      bestScore = Math.max(bestScore, score);
+      state = 'over';
+    } else {
+      invuln = 75; // ~1,2s d'invulnérabilité pour franchir l'obstacle
+      santaVy = -5.5;
+    }
+  }
+
+  function flappyLoop(){
+    if (!gameOpen) return;
+    fTick++;
+    const W = fCv.width, H = fCv.height;
+
+    // Ciel étoilé nocturne
+    const grad = fCtx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#13203b');
+    grad.addColorStop(1, '#2a4374');
+    fCtx.fillStyle = grad;
+    fCtx.fillRect(0, 0, W, H);
+
+    // Étoiles
+    fCtx.fillStyle = 'rgba(255,255,255,0.6)';
+    for (let i = 0; i < 24; i++){
+      const sx = (i * 73 + fTick * 0.2) % W;
+      const sy = (i * 41) % (H - 80);
+      fCtx.fillRect(sx, sy, 2, 2);
+    }
+
+    if (state === 'play'){
+      santaVy += 0.34;
+      santaY += santaVy;
+      if (invuln > 0) invuln--;
+
+      if (fTick % 105 === 0){
+        const gap = 148;
+        const minTop = 65;
+        const maxTop = H - gap - 95;
+        const topH = minTop + Math.random() * (maxTop - minTop);
+        trees.push({ x: W + 20, topH, gap, passed: false });
+      }
+
+      for (let i = trees.length - 1; i >= 0; i--){
+        const t = trees[i];
+        t.x -= 2.8;
+        if (!t.passed && t.x + 32 < 95){
+          t.passed = true;
+          score++;
+        }
+        // Collision hitbox souple
+        const sx = 95, sr = 13, tw = 56;
+        if (sx + sr > t.x + 8 && sx - sr < t.x + tw - 8){
+          if (santaY - sr < t.topH - 4 || santaY + sr > t.topH + t.gap + 4){
+            hitSanta();
+          }
+        }
+        if (t.x < -80) trees.splice(i, 1);
+      }
+
+      if (santaY < 18){ santaY = 18; santaVy = 0; }
+      if (santaY > H - 42){
+        santaY = H - 55;
+        hitSanta();
+      }
+    }
+
+    // Sapins
+    for (const t of trees){
+      drawPineTree(t.x, 0, 56, t.topH, true);
+      drawPineTree(t.x, t.topH + t.gap, 56, H - 28 - (t.topH + t.gap), false);
+    }
+
+    // Sol enneigé
+    fCtx.fillStyle = '#f8fafc';
+    fCtx.fillRect(0, H - 28, W, 28);
+
+    // Père Noël
+    const idleY = state === 'ready' ? 230 + Math.sin(fTick * 0.08) * 8 : santaY;
+    drawFlappySanta(95, idleY, santaVy);
+
+    // ATH : Vies (2 cœurs) + Score
+    fCtx.font = '700 20px Inter, sans-serif';
+    fCtx.textAlign = 'left';
+    fCtx.fillStyle = '#f87171';
+    fCtx.fillText('♥ '.repeat(lives) + '♡ '.repeat(2 - lives), 16, 34);
+
+    fCtx.textAlign = 'right';
+    fCtx.fillStyle = '#ffffff';
+    fCtx.fillText(`Score : ${score}`, W - 16, 34);
+
+    // Écrans d'accueil / Game Over
+    if (state === 'ready' || state === 'over'){
+      fCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      fCtx.fillRect(36, H / 2 - 68, W - 72, 136);
+      fCtx.fillStyle = '#ffffff';
+      fCtx.textAlign = 'center';
+      fCtx.font = '700 22px "Playfair Display", serif';
+      fCtx.fillText(state === 'ready' ? 'Sauvez la tournée !' : 'Traîneau accidenté !', W / 2, H / 2 - 22);
+      fCtx.font = '500 14px Inter, sans-serif';
+      fCtx.fillStyle = '#dce8f6';
+      fCtx.fillText(
+        state === 'ready' ? 'Cliquez ou Espace pour décoller' : `Score : ${score} · Record : ${bestScore}`,
+        W / 2, H / 2 + 10
+      );
+      fCtx.fillStyle = '#facc15';
+      fCtx.fillText(state === 'ready' ? '(2 vies au départ)' : 'Cliquez pour rejouer', W / 2, H / 2 + 38);
+    }
+
+    gameRaf = requestAnimationFrame(flappyLoop);
+  }
 })();
 </script>
 </body>
