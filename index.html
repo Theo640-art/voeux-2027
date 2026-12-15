@@ -21,8 +21,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-
 /* En-tête */
 .head{margin-bottom:36px;animation:rise .7s cubic-bezier(.2,.7,.2,1) both}
 .org{display:flex;align-items:center;gap:10px;color:var(--blue-d);font-weight:600;font-size:15px}
-.org i{width:22px;height:22px;border-radius:6px;background:linear-gradient(90deg,#bcd0ea 33%,#fff 33% 66%,#f2c5c5 66%);border:1px solid var(--line);cursor:pointer;user-select:none;transition:transform .15s}
-.org i:active{transform:scale(.88)}
+.org i{width:22px;height:22px;border-radius:6px;background:linear-gradient(90deg,#bcd0ea 33%,#fff 33% 66%,#f2c5c5 66%);border:1px solid var(--line)}
 h1{font:700 clamp(34px,6vw,50px)/1.08 "Playfair Display",serif;margin:18px 0 6px;letter-spacing:-.01em}
 .bureau{color:var(--muted);font-weight:500}
 .intro{margin:22px 0 0;max-width:60ch;color:#46506a}
@@ -84,8 +83,8 @@ canvas#cv.busy{opacity:.55}
 .msg{margin:10px 0 0;font-size:13px;color:#a24a4a;min-height:1em}
 .foot{margin-top:28px;text-align:center;font-size:13px;color:var(--muted)}
 
-/* Easter egg flocons */
-#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50;display:none}
+/* Flocons constants */
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
 
 /* Connexion par mot de passe unique */
 #login{position:fixed;inset:0;background:var(--bg);display:none;place-items:center;padding:20px;z-index:10}
@@ -99,7 +98,7 @@ body.locked #login{display:grid} body.locked .wrap{display:none}
 
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @media (max-width:520px){.formats{grid-template-columns:1fr}.step{padding:18px}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}#snow{display:none!important}}
 </style>
 </head>
 <body class="locked">
@@ -219,7 +218,7 @@ const firebaseConfig = {
 
 /* Couleurs de charte */
 const DEFAULT_DARK = "#26324a";
-const CARD_BG_COLOR = "#efeae1"; // Beige parchemin extrait de la carte
+const CARD_BG_COLOR = "#efeae1";
 
 /* Dimensions HD calibrées :
    - square : ratio 1:1 (15x15 cm) -> image 1400x1400 + zone texte 1400x1400
@@ -473,28 +472,26 @@ $('#gen').addEventListener('click', async () => {
   }
 });
 
-/* ---------- Easter egg : 5 clics sur le drapeau = tempête de flocons ---------- */
+/* ---------- Flocons constants en arrière-plan ---------- */
 (() => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const snowCv = $('#snow'), ctx = snowCv.getContext('2d');
-  let clicks = 0, clickTimer, active = false, raf, flakes = [];
 
   function resize(){ snowCv.width = innerWidth; snowCv.height = innerHeight; }
+  resize();
   addEventListener('resize', resize);
 
-  function spawn(){
-    flakes = Array.from({ length: 130 }, () => ({
-      x: Math.random() * snowCv.width,
-      y: Math.random() * snowCv.height,
-      r: 2 + Math.random() * 4.5,
-      vy: 1.1 + Math.random() * 2.4,
-      vx: (Math.random() - 0.5) * 1.2,
-      sway: Math.random() * Math.PI * 2,
-      alpha: 0.55 + Math.random() * 0.45
-    }));
-  }
+  const flakes = Array.from({ length: 110 }, () => ({
+    x: Math.random() * snowCv.width,
+    y: Math.random() * snowCv.height,
+    r: 2 + Math.random() * 4.2,
+    vy: 0.9 + Math.random() * 2.1,
+    vx: (Math.random() - 0.5) * 1.1,
+    sway: Math.random() * Math.PI * 2,
+    alpha: 0.5 + Math.random() * 0.45
+  }));
 
   function loop(){
-    if (!active) return;
     ctx.clearRect(0, 0, snowCv.width, snowCv.height);
     for (const f of flakes){
       f.sway += 0.025;
@@ -513,7 +510,7 @@ $('#gen').addEventListener('click', async () => {
       ctx.arc(0, 0, f.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      if (f.r > 4.2){
+      if (f.r > 4.0){
         for (let a = 0; a < 3; a++){
           ctx.rotate(Math.PI / 3);
           ctx.beginPath();
@@ -524,27 +521,9 @@ $('#gen').addEventListener('click', async () => {
       }
       ctx.restore();
     }
-    raf = requestAnimationFrame(loop);
+    requestAnimationFrame(loop);
   }
-
-  $('#flag').addEventListener('click', () => {
-    clicks++;
-    clearTimeout(clickTimer);
-    clickTimer = setTimeout(() => { clicks = 0; }, 1800);
-    if (clicks >= 5){
-      clicks = 0;
-      active = !active;
-      if (active){
-        resize();
-        spawn();
-        snowCv.style.display = 'block';
-        loop();
-      } else {
-        cancelAnimationFrame(raf);
-        snowCv.style.display = 'none';
-      }
-    }
-  });
+  loop();
 })();
 </script>
 </body>
