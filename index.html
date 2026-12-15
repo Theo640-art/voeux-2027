@@ -57,13 +57,16 @@ select{font:inherit;font-size:14px;height:38px;border:1px solid var(--line);bord
 .color-btn:hover{background:var(--bg)}
 .color-btn input[type=color]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
 .swatch{width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.2);flex-shrink:0}
-.bg-swatch{width:15px;height:15px;border-radius:4px;background:#728eb4;border:1px solid rgba(0,0,0,.18);flex-shrink:0}
+.bg-swatch{width:15px;height:15px;border-radius:4px;background:#efeae1;border:1px solid rgba(0,0,0,.22);flex-shrink:0}
 
 .sz-group{display:flex;align-items:center;gap:4px}
 .sz-wrap{position:relative;display:flex;align-items:center;height:38px;border:1px solid var(--line);border-radius:9px;background:#fff;overflow:hidden}
-.sz-wrap input{width:46px;height:100%;border:0;padding:0 4px 0 10px;font:inherit;font-size:14px;color:var(--ink);text-align:center;background:transparent;-moz-appearance:textfield}
+.sz-wrap input{width:46px;height:100%;border:0;padding:0 4px;font:inherit;font-size:14px;color:var(--ink);text-align:center;background:transparent;-moz-appearance:textfield}
 .sz-wrap input::-webkit-outer-spin-button,.sz-wrap input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.sz-wrap select{width:24px;height:100%;border:0;border-left:1px solid var(--line);border-radius:0;padding:0;color:var(--muted);background:#fcfcfb;text-align:center}
+.sz-arrow{position:relative;width:24px;height:100%;border-left:1px solid var(--line);background:#fcfcfb;display:grid;place-items:center;color:var(--muted);pointer-events:none}
+.sz-arrow svg{width:12px;height:12px}
+.sz-wrap select{position:absolute;right:0;top:0;width:24px;height:100%;opacity:0;border:0;padding:0;cursor:pointer}
+.sz-wrap select option{color:#26324a;background:#fff}
 
 #ed{min-height:150px;border:1px solid var(--line);border-radius:12px;padding:16px 18px;outline:none;background:#fcfcfb;text-align:center;line-height:1.35;transition:border-color .2s,box-shadow .2s,background-color .2s,color .2s;overflow-wrap:anywhere}
 #ed:focus{border-color:var(--blue-d);box-shadow:0 0 0 4px var(--blue)}
@@ -123,7 +126,7 @@ body.locked #login{display:grid} body.locked .wrap{display:none}
 
   <section class="step reveal">
     <h2>1. Choisissez le format</h2>
-    <p class="hint">Le texte s’affiche à côté ou sous l’image, sur fond blanc ou coloré.</p>
+    <p class="hint">Le texte s’affiche à côté ou sous l’image, sur fond blanc ou beige.</p>
     <div class="formats">
       <button class="fmt" data-f="square" aria-pressed="true">
         <svg viewBox="0 0 120 64"><rect x="14" y="2" width="92" height="60" rx="4" fill="#fff" stroke="#3d5a86" stroke-width="1.5"/><rect x="14" y="2" width="46" height="60" rx="4" fill="#bcd0ea"/><path d="M70 22h26M70 32h20M70 42h24" stroke="#9aa3b8" stroke-width="3" stroke-linecap="round"/></svg>
@@ -153,6 +156,9 @@ body.locked #login{display:grid} body.locked .wrap{display:none}
         <button class="tool" id="szDown" type="button" aria-label="Réduire la taille">−</button>
         <div class="sz-wrap">
           <input type="number" id="sizeVal" value="28" min="8" max="150" step="1" aria-label="Taille du texte">
+          <span class="sz-arrow" aria-hidden="true">
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </span>
           <select id="sizePreset" aria-label="Tailles prédéfinies">
             <option value="12">12</option>
             <option value="14">14</option>
@@ -178,7 +184,7 @@ body.locked #login{display:grid} body.locked .wrap{display:none}
         <span>Couleur</span>
         <input type="color" id="txtColor" value="#26324a" aria-label="Couleur du texte">
       </label>
-      <button class="tool" id="bgToggle" type="button" aria-pressed="false" title="Appliquer le fond de la carte à la zone de texte">
+      <button class="tool" id="bgToggle" type="button" aria-pressed="false" title="Appliquer le fond beige de la carte à la zone de texte">
         <span class="bg-swatch"></span>
         <span>Fond carte</span>
       </button>
@@ -213,7 +219,7 @@ const firebaseConfig = {
 
 /* Couleurs de charte */
 const DEFAULT_DARK = "#26324a";
-const CARD_BG_COLOR = "#728eb4";
+const CARD_BG_COLOR = "#efeae1"; // Beige parchemin extrait de la carte
 
 /* Dimensions HD calibrées :
    - square : ratio 1:1 (15x15 cm) -> image 1400x1400 + zone texte 1400x1400
@@ -304,7 +310,7 @@ szSel.addEventListener('change', () => setFontSize(szSel.value));
 $('#szDown').addEventListener('click', () => setFontSize(fontSize - 2));
 $('#szUp').addEventListener('click', () => setFontSize(fontSize + 2));
 
-/* Couleur libre & bascule fond de carte */
+/* Couleur libre & bascule fond beige de la carte */
 txtColorIn.addEventListener('input', () => {
   textColor = txtColorIn.value;
   txtSwatch.style.background = textColor;
