@@ -90,8 +90,8 @@ canvas#cv.busy{opacity:.55}
 #stopXmas{position:fixed;bottom:16px;right:16px;z-index:70;display:none;background:#fff;border:1px solid var(--line);color:var(--ink);font:500 13px Inter,sans-serif;padding:8px 14px;border-radius:99px;box-shadow:0 6px 18px rgba(38,50,74,.15);cursor:pointer}
 #stopXmas:hover{background:var(--bg)}
 
-/* Mini-jeu Flappy Père Noël (caché) */
-#flappyOverlay{position:fixed;inset:0;background:rgba(20,28,45,.68);backdrop-filter:blur(4px);display:none;place-items:center;z-index:90;padding:16px}
+/* Mini-jeu Flappy Père Noël (caché, sans blur GPU pour fluidité maximale) */
+#flappyOverlay{position:fixed;inset:0;background:rgba(15,23,42,.86);display:none;place-items:center;z-index:90;padding:16px}
 .flappy-card{background:#fff;border-radius:16px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.35);max-width:440px;width:100%;text-align:center;border:1px solid var(--line)}
 .flappy-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-weight:600;font-size:15px;color:var(--ink)}
 .flappy-close{all:unset;cursor:pointer;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted);background:var(--bg)}
@@ -240,6 +240,8 @@ body.locked #login{display:grid} body.locked .wrap{display:none}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
+window.pauseBgAnimations = false;
+
 const SHARED_EMAIL = "agents@pref54.fr";
 
 const firebaseConfig = {
@@ -503,7 +505,7 @@ $('#gen').addEventListener('click', async () => {
   }
 });
 
-/* ---------- Flocons constants en arrière-plan ---------- */
+/* ---------- Flocons constants en arrière-plan (mis en pause pendant le jeu) ---------- */
 (() => {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const snowCv = $('#snow'), ctx = snowCv.getContext('2d');
@@ -522,34 +524,36 @@ $('#gen').addEventListener('click', async () => {
   }));
 
   function loop(){
-    ctx.clearRect(0, 0, snowCv.width, snowCv.height);
-    for (const f of flakes){
-      f.sway += 0.025;
-      f.x += f.vx + Math.sin(f.sway) * 0.65;
-      f.y += f.vy;
-      if (f.y > snowCv.height + 10) { f.y = -10; f.x = Math.random() * snowCv.width; }
-      if (f.x > snowCv.width + 10) f.x = -10;
-      if (f.x < -10) f.x = snowCv.width + 10;
+    if (!window.pauseBgAnimations){
+      ctx.clearRect(0, 0, snowCv.width, snowCv.height);
+      for (const f of flakes){
+        f.sway += 0.025;
+        f.x += f.vx + Math.sin(f.sway) * 0.65;
+        f.y += f.vy;
+        if (f.y > snowCv.height + 10) { f.y = -10; f.x = Math.random() * snowCv.width; }
+        if (f.x > snowCv.width + 10) f.x = -10;
+        if (f.x < -10) f.x = snowCv.width + 10;
 
-      ctx.save();
-      ctx.translate(f.x, f.y);
-      ctx.strokeStyle = `rgba(145, 178, 220, ${f.alpha})`;
-      ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, f.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (f.r > 4.0){
-        for (let a = 0; a < 3; a++){
-          ctx.rotate(Math.PI / 3);
-          ctx.beginPath();
-          ctx.moveTo(-f.r * 1.5, 0);
-          ctx.lineTo(f.r * 1.5, 0);
-          ctx.stroke();
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.strokeStyle = `rgba(145, 178, 220, ${f.alpha})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, f.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (f.r > 4.0){
+          for (let a = 0; a < 3; a++){
+            ctx.rotate(Math.PI / 3);
+            ctx.beginPath();
+            ctx.moveTo(-f.r * 1.5, 0);
+            ctx.lineTo(f.r * 1.5, 0);
+            ctx.stroke();
+          }
         }
+        ctx.restore();
       }
-      ctx.restore();
     }
     requestAnimationFrame(loop);
   }
@@ -633,7 +637,7 @@ $('#gen').addEventListener('click', async () => {
   }
 
   addEventListener('mousemove', e => {
-    if (!active) return;
+    if (!active || window.pauseBgAnimations) return;
     if (dragging){
       dragX = e.clientX;
       dragY = e.clientY;
@@ -647,7 +651,7 @@ $('#gen').addEventListener('click', async () => {
   });
 
   xCv.addEventListener('mousedown', e => {
-    if (!active) return;
+    if (!active || window.pauseBgAnimations) return;
     if (isOverSanta(e.clientX, e.clientY)){
       dragging = true;
       dragX = e.clientX;
@@ -812,6 +816,10 @@ $('#gen').addEventListener('click', async () => {
 
   function loop(){
     if (!active) return;
+    if (window.pauseBgAnimations){
+      raf = requestAnimationFrame(loop);
+      return;
+    }
     tick++;
     ctx.clearRect(0, 0, xCv.width, xCv.height);
 
@@ -897,18 +905,17 @@ $('#gen').addEventListener('click', async () => {
     }
   });
 
-  /* ---------- Mini-jeu Flappy Père Noël (accélération + pseudo + classement Firestore) ---------- */
+  /* ---------- Mini-jeu Flappy Père Noël (fluide + deltaTime + accélération + pseudo + classement Firestore) ---------- */
   const overlay = $('#flappyOverlay'), fCv = $('#flappyCv'), fCtx = fCv.getContext('2d'), pseudoIn = $('#playerPseudo');
-  let gameOpen = false, gameRaf, state = 'ready';
+  let gameOpen = false, gameRaf, state = 'ready', lastTime = 0;
   let santaY = 230, santaVy = 0, lives = 2, score = 0, bestScore = 0, invuln = 0, trees = [], distSinceTree = 0, fTick = 0;
   let leaderboard = [];
 
-  // Charger le pseudo mémorisé localement
   pseudoIn.value = localStorage.getItem('voeux_pseudo') || '';
   pseudoIn.addEventListener('input', () => {
     localStorage.setItem('voeux_pseudo', pseudoIn.value.trim());
   });
-  pseudoIn.addEventListener('keydown', e => e.stopPropagation()); // Empêche Espace de déclencher un saut pendant la saisie
+  pseudoIn.addEventListener('keydown', e => e.stopPropagation());
 
   async function fetchLeaderboard(){
     if (!firebase.auth().currentUser) return;
@@ -921,7 +928,7 @@ $('#gen').addEventListener('click', async () => {
   async function saveScoreToLeaderboard(val){
     if (!firebase.auth().currentUser || val <= 0) return;
     const rawName = (pseudoIn.value || '').trim().slice(0, 18);
-    if (!rawName) return; // Pas d'enregistrement si aucun pseudo renseigné
+    if (!rawName) return;
     const docId = rawName.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
     try {
       const ref = db.collection('scores').doc(docId);
@@ -946,17 +953,20 @@ $('#gen').addEventListener('click', async () => {
   }
 
   function openFlappyGame(){
+    window.pauseBgAnimations = true; // Met en pause flocons + traîneau pour éviter les lags
     resetFlappy();
     fetchLeaderboard();
     gameOpen = true;
+    lastTime = performance.now();
     overlay.style.display = 'grid';
-    flappyLoop();
+    gameRaf = requestAnimationFrame(flappyLoop);
   }
 
   function closeFlappyGame(){
     gameOpen = false;
     cancelAnimationFrame(gameRaf);
     overlay.style.display = 'none';
+    window.pauseBgAnimations = false; // Relance les animations de fond
   }
 
   $('#closeFlappy').addEventListener('click', closeFlappyGame);
@@ -1048,8 +1058,10 @@ $('#gen').addEventListener('click', async () => {
     }
   }
 
-  function flappyLoop(){
+  function flappyLoop(now){
     if (!gameOpen) return;
+    const dt = Math.min(2, (now - lastTime) / 16.67 || 1);
+    lastTime = now;
     fTick++;
     const W = fCv.width, H = fCv.height;
 
@@ -1066,16 +1078,14 @@ $('#gen').addEventListener('click', async () => {
       fCtx.fillRect(sx, sy, 2, 2);
     }
 
-    // Vitesse qui accélère progressivement avec le score (2.8 -> jusqu'à 6.5)
     const speed = Math.min(6.5, 2.8 + score * 0.16);
 
     if (state === 'play'){
-      santaVy += 0.34;
-      santaY += santaVy;
-      if (invuln > 0) invuln--;
+      santaVy += 0.34 * dt;
+      santaY += santaVy * dt;
+      if (invuln > 0) invuln -= dt;
 
-      // Espacement constant en pixels entre les sapins même quand ça accélère
-      distSinceTree += speed;
+      distSinceTree += speed * dt;
       if (distSinceTree >= 275){
         distSinceTree = 0;
         const gap = Math.max(126, 150 - score * 0.8);
@@ -1087,7 +1097,7 @@ $('#gen').addEventListener('click', async () => {
 
       for (let i = trees.length - 1; i >= 0; i--){
         const t = trees[i];
-        t.x -= speed;
+        t.x -= speed * dt;
         if (!t.passed && t.x + 32 < 95){
           t.passed = true;
           score++;
@@ -1119,7 +1129,7 @@ $('#gen').addEventListener('click', async () => {
     const idleY = state === 'ready' ? 230 + Math.sin(fTick * 0.08) * 8 : santaY;
     drawFlappySanta(95, idleY, santaVy);
 
-    // ATH : Vies + Score + Vitesse
+    // ATH : Vies + Score
     fCtx.font = '700 20px Inter, sans-serif';
     fCtx.textAlign = 'left';
     fCtx.fillStyle = '#f87171';
